@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>نتیجه نهایی آزمون</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;700&display=swap" rel="stylesheet">
+  <style>
+    body{
+      font-family: 'Vazirmatn', sans-serif;
+      background: linear-gradient(135deg,#ff0008 0%,#1100ff 100%);
+      height:100vh;margin:0;display:flex;align-items:center;justify-content:center;
+      color:#fff;padding:12px;box-sizing:border-box;text-align:center;
+    }
+    .box{
+      width:100%;max-width:420px;background:rgba(255,255,255,0.12);
+      padding:28px;border-radius:20px;backdrop-filter:blur(10px);
+      box-shadow:0 8px 30px rgba(0,0,0,0.25);
+    }
+    h1{margin:0 0 16px;font-size:1.8rem;}
+    .line{font-size:1.15rem;margin:10px 0;font-weight:700;}
+    .note{font-size:0.9rem;margin-top:10px;color:#fff8;padding:6px;border-radius:8px;}
+    .warning{background:rgba(255,200,0,0.15);color:#fff;}
+    .ok{background:rgba(0,200,100,0.12);}
+    .reset{margin-top:18px;padding:10px 16px;border-radius:12px;border:none;background:#fff;color:#222;font-weight:700;cursor:pointer}
+    @media(max-width:480px){ .box{padding:18px} h1{font-size:1.4rem} .line{font-size:1rem} }
+  </style>
+</head>
+<body>
+  <div class="box" id="resultBox" role="status" aria-live="polite">
+    <h1>نتیجه نهایی آزمون</h1>
+
+    <div id="total" class="line"></div>
+    <div id="correct" class="line"></div>
+    <div id="incorrect" class="line"></div>
+    <div id="percent" class="line"></div>
+
+    <div id="message" class="note" style="display:none"></div>
+
+    <button class="reset" onclick="resetScore()">شروع دوباره</button>
+  </div>
+
+  <script>
+    // ثابت: تعداد کل سوال‌ها
+    const TOTAL = 9;
+
+    // کمک‌‌تابع: امن‌سازی مقدار از localStorage (اعداد صحیح)
+    function getIntFromStorage(key){
+      const raw = localStorage.getItem(key);
+      if (raw === null) return null; // وجود ندارد
+      // parse کردن با دقت (از رشته به عدد صحیح)
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return null;
+      // اگر عدد اعشاری بود، تبدیل به صحیح با گرد کردن به پایین (اگر خواستی میشه تغییر داد)
+      return Math.trunc(n);
+    }
+
+    // خواندن هر دو مقدار (اگر وجود داشته باشند)
+    let storedCorrect = getIntFromStorage('correct');   // ممکن است null
+    let storedIncorrect = getIntFromStorage('incorrect'); // ممکن است null
+
+    // متغیرهایی که در نهایت نمایش داده می‌شوند
+    let correct, incorrect;
+
+    let messageText = ''; // اگر ناهماهنگی بود، پیام توضیحی می‌سازیم
+
+    // حالت‌ها:
+    // 1) هر دو وجود دارند
+    if (storedCorrect !== null && storedIncorrect !== null) {
+      // اگر هردو معتبر و جمعشان برابر یا کمتر از TOTAL --> از همان استفاده کن
+      if (storedCorrect >= 0 && storedIncorrect >= 0 && (storedCorrect + storedIncorrect) <= TOTAL) {
+        correct = storedCorrect;
+        incorrect = storedIncorrect;
+      } else {
+        // ناسازگاری: باید اصلاح کنیم؛ شفاف به کاربر اعلام می‌کنیم.
+        // قاعده اصلاح: اگر یکی از مقادیر بین 0 و TOTAL باشد و دیگری مشکل دارد،
+        // آن یکی را از TOTAL کم می‌کنیم. اگر هر دو نامعتبر یا جمعشان > TOTAL،
+        // ترجیح می‌دهیم مقدار 'correct' را اولویت دهیم (اگر معتبر باشد)،
+        // در غیر اینصورت مقدار 'incorrect' معتبر را اولویت می‌دهیم،
+        // و اگر هیچ‌کدام معتبر نبودند، هر دو را صفر می‌کنیم.
+        let cValid = Number.isInteger(storedCorrect) && storedCorrect >= 0 && storedCorrect <= TOTAL;
+        let iValid = Number.isInteger(storedIncorrect) && storedIncorrect >= 0 && storedIncorrect <= TOTAL;
+
+        if (cValid && !iValid) {
+          correct = storedCorrect;
+          incorrect = TOTAL - correct;
+          messageText = 'توجه: مقدار "incorrect" ذخیره‌شده نامعتبر بود؛ از روی تعداد کل محاسبه شد.';
+        } else if (!cValid && iValid) {
+          incorrect = storedIncorrect;
+          correct = TOTAL - incorrect;
+          messageText = 'توجه: مقدار "correct" ذخیره‌شده نامعتبر بود؛ از روی تعداد کل محاسبه شد.';
+        } else if (cValid && iValid && (storedCorrect + storedIncorrect) > TOTAL) {
+          // هر دو به‌صورت فردی معتبرند اما جمعشان بیشتر از TOTAL است:
+          // شفاف سازی: ما حق انتخاب داریم؛ اینجا تصمیم گرفته شد که
+          // مقدار correct را نگه داریم و incorrect را تنظیم کنیم تا جمع=TOTAL شود.
+          correct = storedCorrect;
+          incorrect = TOTAL - correct;
+          messageText = 'توجه: جمع درست + غلط بیشتر از تعداد کل بود؛ مقدار "incorrect" به‌منظور سازگاری اصلاح شد.';
+        } else {
+          // هیچ‌کدام معتبر نیستند یا منفی/خارج از بازه
+          correct = 0;
+          incorrect = TOTAL;
+          messageText = 'توجه: داده‌های ذخیره‌شده نامعتبر بودند؛ نتیجه به‌صورت پیش‌فرض تنظیم شد.';
+        }
+      }
+    }
+    // 2) فقط correct وجود دارد
+    else if (storedCorrect !== null && storedIncorrect === null) {
+      if (Number.isInteger(storedCorrect) && storedCorrect >= 0 && storedCorrect <= TOTAL) {
+        correct = storedCorrect;
+        incorrect = TOTAL - correct;
+      } else {
+        correct = 0;
+        incorrect = TOTAL;
+        messageText = 'توجه: مقدار "correct" ذخیره‌شده نامعتبر بود؛ صفر در نظر گرفته شد.';
+      }
+    }
+    // 3) فقط incorrect وجود دارد
+    else if (storedCorrect === null && storedIncorrect !== null) {
+      if (Number.isInteger(storedIncorrect) && storedIncorrect >= 0 && storedIncorrect <= TOTAL) {
+        incorrect = storedIncorrect;
+        correct = TOTAL - incorrect;
+      } else {
+        correct = 0;
+        incorrect = TOTAL;
+        messageText = 'توجه: مقدار "incorrect" ذخیره‌شده نامعتبر بود؛ صفر در نظر گرفته شد.';
+      }
+    }
+    // 4) هیچ‌کدام وجود ندارد
+    else {
+      correct = 0;
+      incorrect = TOTAL;
+      messageText = 'هیچ داده‌ای ذخیره نشده است؛ برای نمایش صحیح اول باید مقادیر ذخیره شوند.';
+    }
+
+    // اطمینان نهایی: clamp (ضمانت نهایی که هیچ‌چیز خارج از بازه نباشد)
+    if (!Number.isInteger(correct) || correct < 0) correct = 0;
+    if (correct > TOTAL) correct = TOTAL;
+    incorrect = TOTAL - correct;
+
+    // محاسبه درصد (با دقت)
+    // قدم به قدم محاسبه: نسبت = correct / TOTAL → درصد = round(ratio * 100)
+    let ratio = 0;
+    if (TOTAL > 0) ratio = correct / TOTAL;
+    // محاسبه عددی قدم به قدم (digit-by-digit not necessary here, but clear)
+    let rawPercent = ratio * 100;
+    let percent = Math.round(rawPercent);
+
+    // نمایش
+    document.getElementById('total').innerText = `📌 تعداد کل سوال‌ها: ${TOTAL}`;
+    document.getElementById('correct').innerText = `✔️ تعداد درست: ${correct}`;
+    document.getElementById('incorrect').innerText = `❌ تعداد غلط: ${incorrect}`;
+    document.getElementById('percent').innerText = `💯 درصد موفقیت: ${percent}%`;
+
+    // نمایش پیام در صورت وجود (شفاف بودن)
+    const messageEl = document.getElementById('message');
+    if (messageText) {
+      messageEl.style.display = 'block';
+      messageEl.className = 'note warning';
+      messageEl.innerText = messageText;
+    } else {
+      messageEl.style.display = 'none';
+    }
+
+    // رنگ پس‌زمینه بسته به نتیجه
+    const box = document.getElementById('resultBox');
+    box.classList.add(correct >= incorrect ? 'ok' : 'warning');
+    box.style.background = correct >= incorrect ? 'rgba(0,200,100,0.14)' : 'rgba(255,80,80,0.12)';
+
+    // تابع ریست (پاک/بازگشت)
+    function resetScore(){
+      localStorage.removeItem('correct');
+      localStorage.removeItem('incorrect');
+      
+      window.location.href = 'index1.html'; // یا هر صفحه شروعی که داری
+    }
+  </script>
+</body>
+</html>
